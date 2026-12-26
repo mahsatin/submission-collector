@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Submission Collector</title>
+<style>
+:root{--bg:#f4f6f5;--card:#fff;--ink:#14231e;--mute:#52665e;--line:#cfdad5;--acc:#0b6e57;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1a16;--card:#17261f;--ink:#e8f2ee;--mute:#9db3aa;--line:#2c4239;--acc:#1f9c7c;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0f1a16;--card:#17261f;--ink:#e8f2ee;--mute:#9db3aa;--line:#2c4239;--acc:#1f9c7c;color-scheme:dark}
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:inherit}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:680px;margin:auto;padding:24px 14px}
+h1{margin:0;font-size:1.7rem}p{color:var(--mute);margin:.3em 0}
+textarea,input,select{width:100%;margin-top:8px;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:15px system-ui}
+textarea{min-height:140px}
+button{margin:10px 8px 0 0;padding:10px 16px;border:0;border-radius:8px;background:var(--acc);color:#fff;font:600 15px system-ui;cursor:pointer}
+.item{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin-top:12px;overflow-wrap:anywhere}
+a{color:var(--acc)}
+</style>
+</head>
+<body>
+<main>
+<h1>Submission Collector</h1>
+<p>Paste messages from any channel or DM, with a blank line between messages. Each new project link becomes one entry. Repeated links are skipped.</p>
+<textarea id="in" aria-label="Messages" placeholder="Project name&#10;Short description&#10;https://github.com/you/project"></textarea>
+<input id="src" aria-label="Where it came from" placeholder="Where is this from? (e.g. DM, #builder-track)">
+<button id="add">Collect submissions</button>
+<p id="msg" role="status"></p>
+<div id="list"></div>
+<button id="exp">Copy review list</button>
+<textarea id="out" aria-label="Review list" hidden readonly></textarea>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let items=[];
+try{items=JSON.parse(localStorage.getItem('subs'))||[]}catch(e){}
+const save=()=>{try{localStorage.setItem('subs',JSON.stringify(items))}catch(e){}};
+const key=u=>u.toLowerCase().replace(/^https?:\/\/(www\.)?/,'').replace(/[\/#]+$/,'');
+function field(node,it,prop){node.value=it[prop];node.oninput=()=>{it[prop]=node.value;save()};return node}
+function render(){
+  $('list').textContent='';
+  items.forEach((it,i)=>{
+    const d=document.createElement('div');d.className='item';
+    const name=document.createElement('input');name.setAttribute('aria-label','Project name');
+    const a=document.createElement('a');a.href=it.url;a.textContent=it.url;a.target='_blank';a.rel='noopener';
+    const src=document.createElement('p');src.textContent='From: '+it.src;
+    const st=document.createElement('select');st.setAttribute('aria-label','Status');
+    for(const s of ['To review','Reviewed','Needs fixes'])st.add(new Option(s));
+    const note=document.createElement('input');note.placeholder='Review note';
+    const del=document.createElement('button');del.textContent='Remove';
+    del.onclick=()=>{items.splice(i,1);save();render()};
+    d.append(field(name,it,'name'),a,src,field(st,it,'status'),field(note,it,'note'),del);
+    $('list').append(d);
+  });
+  $('exp').hidden=!items.length;
+}
+$('add').onclick=()=>{
+  let added=0,dup=0,none=0;
+  for(const block of $('in').value.split(/\n\s*\n/)){
+    if(!block.trim())continue;
+    const m=block.match(/https?:\/\/[^\s<>()]+/);
+    if(!m){none++;continue}
+    const url=m[0].replace(/[.,]+$/,'');
+    if(items.some(x=>key(x.url)===key(url))){dup++;continue}
+    const name=block.split('\n').map(l=>l.trim()).find(l=>l&&!/https?:/.test(l))||'Unnamed project';
+    items.push({name:name.slice(0,60),url,src:$('src').value||'Not given',status:'To review',note:''});added++;
+  }
+  $('msg').textContent=added+' added, '+dup+' duplicates skipped, '+none+' messages without a link.';
+  save();render();
+};
+$('exp').onclick=async()=>{
+  const text='## Submissions ('+items.length+')\n'+items.map(x=>'- '+x.name+' | '+x.status+' | <'+x.url+'>'+(x.note?'\n  '+x.note:'')).join('\n');
+  const out=$('out');out.hidden=false;out.value=text;out.select();
+  try{await navigator.clipboard.writeText(text);$('msg').textContent='Review list copied.'}
+  catch(e){$('msg').textContent='Copy the selected text below.'}
+};
+render();
+</script>
+</body>
+</html>
